@@ -1,0 +1,213 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isDeveloper() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/developers/$(request.auth.uid))
+        && get(/databases/$(database)/documents/developers/$(request.auth.uid)).data.active == true;
+    }
+
+    function validString(value, min, max) {
+      return value is string
+        && value.size() >= min
+        && value.size() <= max;
+    }
+
+    function validCategory(value) {
+      return value in [
+        "Farming",
+        "Dungeons",
+        "Economy",
+        "Combat",
+        "Mining",
+        "Fishing",
+        "Rift",
+        "UI/HUD",
+        "Miscellaneous"
+      ];
+    }
+
+    function validModerationUpdate() {
+      return isDeveloper()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          "status",
+          "moderatedAt",
+          "moderatedByUid",
+          "moderationReason"
+        ])
+        && request.resource.data.status in ["approved", "rejected"]
+        && request.resource.data.moderatedByUid == request.auth.uid
+        && request.resource.data.moderatedAt is int
+        && (
+          !request.resource.data.keys().hasAny(["moderationReason"])
+          || (
+            request.resource.data.moderationReason is string
+            && request.resource.data.moderationReason.size() <= 500
+          )
+        );
+    }
+
+    function validModCreate() {
+      return request.resource.data.keys().hasOnly([
+          "name",
+          "author",
+          "version",
+          "category",
+          "tags",
+          "description",
+          "longDescription",
+          "compatibility",
+          "screenshots",
+          "downloadUrl",
+          "baseRating",
+          "baseReviewCount",
+          "downloadCount",
+          "lastUpdated",
+          "featured",
+          "createdAt",
+          "submittedByUid",
+          "submittedByName",
+          "status"
+        ])
+
+        && request.resource.data.keys().hasAll([
+          "name",
+          "author",
+          "version",
+          "category",
+          "tags",
+          "description",
+          "longDescription",
+          "compatibility",
+          "screenshots",
+          "downloadUrl",
+          "baseRating",
+          "baseReviewCount",
+          "downloadCount",
+          "lastUpdated",
+          "featured",
+          "createdAt",
+          "submittedByUid",
+          "submittedByName",
+          "status"
+        ])
+
+        && request.resource.data.submittedByUid == request.auth.uid
+        && validString(request.resource.data.submittedByName, 1, 50)
+
+        && validString(request.resource.data.name, 1, 60)
+        && validString(request.resource.data.author, 1, 60)
+        && validString(request.resource.data.version, 1, 30)
+        && validCategory(request.resource.data.category)
+
+        && validString(request.resource.data.description, 10, 300)
+        && validString(request.resource.data.longDescription, 10, 3000)
+
+        && request.resource.data.downloadUrl is string
+        && request.resource.data.downloadUrl.size() <= 500
+        && request.resource.data.downloadUrl.matches("^https://.*")
+
+        && request.resource.data.tags is list
+        && request.resource.data.tags.size() <= 20
+
+        && request.resource.data.compatibility is list
+        && request.resource.data.compatibility.size() <= 10
+
+        && request.resource.data.screenshots is list
+        && request.resource.data.screenshots.size() <= 6
+
+        && request.resource.data.baseRating == 0
+        && request.resource.data.baseReviewCount == 0
+        && request.resource.data.downloadCount == "0"
+        && validString(request.resource.data.lastUpdated, 1, 30)
+        && request.resource.data.featured == false
+        && request.resource.data.createdAt is int
+
+        && request.resource.data.status == "pending";
+    }
+
+    function validReviewCreate() {
+      return request.resource.data.keys().hasOnly([
+          "modId",
+          "author",
+          "authorUid",
+          "date",
+          "rating",
+          "title",
+          "description",
+          "screenshots",
+          "bugs",
+          "createdAt",
+          "status"
+        ])
+
+        && request.resource.data.keys().hasAll([
+          "modId",
+          "author",
+          "authorUid",
+          "date",
+          "rating",
+          "title",
+          "description",
+          "screenshots",
+          "bugs",
+          "createdAt",
+          "status"
+        ])
+
+        && request.resource.data.authorUid == request.auth.uid
+        && validString(request.resource.data.modId, 1, 200)
+        && validString(request.resource.data.author, 1, 50)
+        && validString(request.resource.data.date, 1, 30)
+
+        && request.resource.data.rating is int
+        && request.resource.data.rating >= 1
+        && request.resource.data.rating <= 5
+
+        && validString(request.resource.data.title, 1, 100)
+        && validString(request.resource.data.description, 10, 2000)
+
+        && request.resource.data.screenshots is list
+        && request.resource.data.screenshots.size() <= 6
+
+        && request.resource.data.bugs is string
+        && request.resource.data.bugs.size() <= 1000
+
+        && request.resource.data.createdAt is int
+
+        && request.resource.data.status == "pending";
+    }
+
+    match /developers/{uid} {
+      allow get: if signedIn() && request.auth.uid == uid;
+      allow list: if false;
+      allow create, update, delete: if false;
+    }
+
+    match /mods/{modId} {
+      allow read: if isDeveloper() || resource.data.status == "approved";
+
+      allow create: if signedIn()
+        && validModCreate();
+
+      allow update: if validModerationUpdate();
+      allow delete: if false;
+    }
+
+    match /reviews/{reviewId} {
+      allow read: if isDeveloper() || resource.data.status == "approved";
+
+      allow create: if signedIn()
+        && validReviewCreate();
+
+      allow update: if validModerationUpdate();
+      allow delete: if false;
+    }
+  }
+}
