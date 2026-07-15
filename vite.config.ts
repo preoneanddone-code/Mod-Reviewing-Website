@@ -17,6 +17,7 @@ function figmaAssetResolver() {
 }
 
 export default defineConfig({
+  base: "/Mod-Reviewing-Website/",
   plugins: [
     figmaAssetResolver(),
     react(),
@@ -24,8 +25,9 @@ export default defineConfig({
   ],
   resolve: {
     alias: {
-      "@": path.resolve(__dirname, "./src"),
+      '@': path.resolve(__dirname, './src'),
     },
   },
-  assetsInclude: ["**/*.svg", "**/*.csv"],
-});
+
+  assetsInclude: ['**/*.svg', '**/*.csv'],
+})
