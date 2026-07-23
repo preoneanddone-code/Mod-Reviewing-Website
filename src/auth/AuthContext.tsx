@@ -8,8 +8,12 @@ import {
 } from "react";
 import {
   createUserWithEmailAndPassword,
+  GithubAuthProvider,
+  GoogleAuthProvider,
   onAuthStateChanged,
+  sendPasswordResetEmail,
   signInWithEmailAndPassword,
+  signInWithPopup,
   signOut,
   updateProfile,
   type User,
@@ -24,10 +28,20 @@ interface AuthContextValue {
   developerLoading: boolean;
   signUp: (email: string, password: string, displayName: string) => Promise<void>;
   signIn: (email: string, password: string) => Promise<void>;
+  signInWithGoogle: () => Promise<void>;
+  signInWithGitHub: () => Promise<void>;
+  resetPassword: (email: string) => Promise<void>;
   signOutUser: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
+
+const googleProvider = new GoogleAuthProvider();
+googleProvider.setCustomParameters({
+  prompt: "select_account",
+});
+
+const githubProvider = new GithubAuthProvider();
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
@@ -117,6 +131,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       signIn: async (email, password) => {
         await signInWithEmailAndPassword(auth, email, password);
+      },
+
+      signInWithGoogle: async () => {
+        await signInWithPopup(auth, googleProvider);
+      },
+
+      signInWithGitHub: async () => {
+        await signInWithPopup(auth, githubProvider);
+      },
+
+      resetPassword: async email => {
+        await sendPasswordResetEmail(auth, email);
       },
 
       signOutUser: async () => {
